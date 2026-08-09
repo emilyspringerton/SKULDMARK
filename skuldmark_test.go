@@ -45,9 +45,26 @@ func TestChecksumCatchesCorruption(t *testing.T) {
 }
 
 func TestEncodeRejectsOversizedCIK(t *testing.T) {
-	_, err := Encode(Instrument{MIC: "XNAS", Symbol: "AAPL", CIK: 10000000})
+	_, err := Encode(Instrument{MIC: "XNAS", Symbol: "AAPL", CIK: 10000000000})
 	if err == nil {
-		t.Fatal("Encode should reject a CIK that doesn't fit in 7 digits")
+		t.Fatal("Encode should reject a CIK that doesn't fit in 10 digits")
+	}
+}
+
+func TestEncodeAcceptsFullWidthCIK(t *testing.T) {
+	// The SEC's own formally specified ceiling (up to 10 digits) must fit,
+	// not just whatever's issued today — this is the whole point of v1's
+	// CIK-10/SYMBOL-7 swap over v0's CIK-7/SYMBOL-10.
+	id, err := Encode(Instrument{MIC: "XNAS", Symbol: "AAPL", CIK: 9999999999})
+	if err != nil {
+		t.Fatalf("Encode should accept a 10-digit CIK: %v", err)
+	}
+	out, err := Decode(id)
+	if err != nil {
+		t.Fatalf("Decode(%q): %v", id, err)
+	}
+	if out.CIK != 9999999999 {
+		t.Errorf("Decode(%q).CIK = %d, want 9999999999", id, out.CIK)
 	}
 }
 
@@ -61,7 +78,7 @@ func TestEncodeRejectsBadMIC(t *testing.T) {
 func TestEncodeRejectsOversizedSymbol(t *testing.T) {
 	_, err := Encode(Instrument{MIC: "XNAS", Symbol: "WAYTOOLONGATICKER", CIK: 1})
 	if err == nil {
-		t.Fatal("Encode should reject a symbol longer than 10 chars after normalization")
+		t.Fatal("Encode should reject a symbol longer than 7 chars after normalization")
 	}
 }
 

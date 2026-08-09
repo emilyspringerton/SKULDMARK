@@ -5,21 +5,33 @@
 //
 // Layout (25 bytes, all fields fixed-width, no separators):
 //
-//	EIN  <MIC 4>  <SYMBOL 10>  <CIK 7>  <CHECK 1>
-//	 3  +   4    +    10      +   7   +   1     = 25
+//	EIN  <MIC 4>  <SYMBOL 7>  <CIK 10>  <CHECK 1>
+//	 3  +   4    +    7      +   10    +   1     = 25
 //
 //   - "EIN"    literal prefix (EINHORN_INDUSTRIAL).
 //   - MIC      4-char ISO 10383 Market Identifier Code (e.g. "XNAS", "XNYS").
-//   - SYMBOL   ticker symbol, uppercased, right-padded with 'X' to 10 chars.
+//   - SYMBOL   ticker symbol, uppercased, right-padded with 'X' to 7 chars.
 //     '.'/'-' class-share separators are stripped (not valid in this field).
-//   - CIK      SEC Central Index Key, zero-padded to 7 digits.
+//     7 chars comfortably covers every real listed US ticker, even the
+//     longest OTC/warrant-suffixed symbols.
+//   - CIK      SEC Central Index Key, zero-padded to 10 digits — the SEC's
+//     own formally specified maximum width (see EDGAR's CIK FAQ), not just
+//     what's issued today (no CIK issued as of this writing exceeds 7
+//     digits, but this format doesn't gamble on that staying true).
 //   - CHECK    1 checksum char over the preceding 24, base36.
 //
-// Known limitation, stated rather than hidden: the SEC formally specifies CIK
-// as up to 10 digits (see EDGAR's own CIK FAQ), but no CIK issued as of this
-// writing exceeds 7 digits. Encode returns an error if given a CIK that
-// doesn't fit — that's a real ceiling of this format, not a guarantee it will
-// never be hit, and a v2 layout would be needed if the SEC ever allocates one.
+// Format version: this is v1 of the layout (SYMBOL 7 / CIK 10). The
+// initial 2026-08-06 release (SYMBOL 10 / CIK 7, "v0" — never tagged, no
+// external consumer ever depended on it) under-provisioned CIK relative to
+// the SEC's real spec while over-provisioning SYMBOL well past any real
+// ticker's length; founder, 2026-08-09: "we currently pad the ticker to 10
+// which is way more than enough but we dont pad the cik to 10 even though
+// we are aware that CIK could be up to 10... we need to pad the cik to 10
+// with x's or whatever and we only need to pad the ticker to 7." Fixed here
+// before any real identifier was ever issued against the v0 layout, so this
+// is a straight correction, not a migration — Decode has no way to tell
+// which layout produced a given string (both are 25 bytes with no version
+// marker), which is fine precisely because v0 was never actually used.
 package skuldmark
 
 import (
@@ -31,8 +43,8 @@ const (
 	prefix    = "EIN"
 	prefixLen = 3
 	micLen    = 4
-	symbolLen = 10
-	cikLen    = 7
+	symbolLen = 7
+	cikLen    = 10
 	checkLen  = 1
 
 	// Length is the total width of a SKULDMARK-25 identifier.
