@@ -17,32 +17,31 @@ to fit three real fields FatBaby's own pipeline already tracks
 room for a literal prefix and a checksum, and nothing left over:
 
 ```
-EIN  XNAS  AAPLXXXXXX  0320193  A
- 3  +  4  +    10     +   7    + 1  = 25
+EIN  XNAS  AAPLXXX  0000320193  Y
+ 3  +  4  +   7    +    10     + 1  = 25
 prefix MIC  symbol(padded)  CIK  check
 ```
 
-(That's the real encoding of AAPL / XNAS / CIK 320193 — `EINXNASAAPLXXXXXX0320193A`.)
+(That's the real encoding of AAPL / XNAS / CIK 320193 — `EINXNASAAPLXXX0000320193Y`.
+Corrected 2026-08-14 — this example still showed the superseded v0 layout,
+which `skuldmark.go`'s own doc comment already explains was fixed before any
+real identifier was ever issued against it: SYMBOL 10 / CIK 7 under-provisioned
+CIK relative to the SEC's own 10-digit spec, so the fields were swapped to
+SYMBOL 7 / CIK 10. This README just hadn't been brought back in sync with that.)
 
 - `EIN` — literal prefix.
 - MIC — 4-char ISO 10383 Market Identifier Code (`XNAS`, `XNYS`, ...), a real
   standard, not invented here.
-- Symbol — ticker, uppercased, `.`/`-` stripped, right-padded with `X` to 10.
-- CIK — SEC Central Index Key, zero-padded to 7 digits.
+- Symbol — ticker, uppercased, `.`/`-` stripped, right-padded with `X` to 7.
+- CIK — SEC Central Index Key, zero-padded to 10 digits (the SEC's own
+  formally specified maximum width).
 - Check — 1 base-36 checksum character over the preceding 24.
 
 ## Known limitation (stated, not hidden)
 
-The SEC's own CIK documentation specifies CIK as up to 10 digits. No CIK
-issued as of this writing exceeds 7 digits, so 7 digits is enough today, but
-it is a real ceiling of this format, not a guarantee. `Encode` returns an
-error rather than silently truncating if a CIK doesn't fit — a future SEC
-allocation past 9,999,999 would need a v2 layout, not a bug fix.
-
-`Decode`'s symbol recovery is lossy for real tickers that end in `X`
-(stripped padding is indistinguishable from a genuine trailing `X`) — noted
-in the package doc, not solved, since the padding character had to be
-something.
+`Decode`'s symbol recovery is lossy for real tickers that end in `X` (stripped
+padding is indistinguishable from a genuine trailing `X`) — noted in the
+package doc, not solved, since the padding character had to be something.
 
 ## Usage
 
@@ -52,7 +51,7 @@ id, err := skuldmark.Encode(skuldmark.Instrument{
     Symbol: "AAPL",
     CIK:    320193,
 })
-// id == "EINXNASAAPLXXXXXX0320193A"
+// id == "EINXNASAAPLXXX0000320193Y"
 
 err = skuldmark.Validate(id)
 
