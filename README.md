@@ -66,6 +66,22 @@ call site if it wants to mint identifiers.
 
 ## Status
 
-A standalone format + reference implementation. Not yet wired into any real
-pipeline — no code anywhere mints or stores a SKULDMARK-25 today. That's the
-natural next step if this is adopted, not assumed here.
+Wired into a real pipeline as of 2026-08-14: PRRJECT_FATBABY's
+`internal/skuldmarkid` package adapts `identity.SecurityRef` into
+`skuldmark.Instrument` (imported via a local `replace` directive in
+PRRJECT_FATBABY's `go.mod`, not a workspace member of this monorepo's
+`go.work` — SKULDMARK stays a standalone module). Two intake points mint IDs
+today, both as early in the pipeline as the data exists to do so honestly:
+
+- `secwatch` (SEC EDGAR filing discovery) — mints from the watchlist's own
+  CIK + a real Exchange field cross-checked against SEC's own
+  `company_tickers_exchange.json`.
+- `prwatch` (PR Newswire discovery) — mints when a regex-extracted ticker
+  happens to be on the watchlist (most aren't; prwatch covers the whole
+  firehose, not just tracked tickers).
+
+Both leave `SkuldmarkID` empty rather than guess when MIC/CIK/Symbol can't
+all be resolved — see `internal/skuldmarkid`'s own doc comment. A real,
+found-live data-quality gap surfaced in the process: two watchlist CIKs
+(BLK, XOM) don't match the CIK SEC's own systems list as the actual trading
+entity for those tickers, so those two are left unminted rather than wrong.
