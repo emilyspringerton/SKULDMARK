@@ -26,3 +26,48 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test -v ./...
+
+      # Real gap closed 2026-08-25 (S202-19): every other active repo with real CI
+      # already had a *_CONSTRUCT.txt build artifact (a full concatenation of its
+      # own source, matching emily.cli's own ci.yml "Generate Construct Bundle"
+      # step) -- SKULDMARK was one of 9 confirmed missing it (S202-18's audit).
+      - name: Generate Construct Bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="SKULDMARK_CONSTRUCT.txt"
+          {
+            echo "SKULDMARK CONSTRUCT ${{ github.run_number }}"
+            echo "commit: $GITHUB_SHA"
+            echo "generated_utc: $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+            echo
+          } > "$OUT"
+
+          while IFS= read -r relpath; do
+            {
+              echo "--- FILE START: ${relpath} ---"
+              cat "${relpath}"
+              echo
+              echo "--- FILE END: ${relpath} ---"
+              echo
+            } >> "$OUT"
+          done < <(
+            find . \
+              -path './.git' -prune -o \
+              -type f \
+              \( \
+                -name '*.go' -o -name '*.mod' -o -name '*.sum' -o \
+                -name '*.md' -o -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \
+              \) \
+              ! -name "$OUT" \
+              -print | sed 's#^./##' | LC_ALL=C sort
+          )
+
+          test -s "$OUT"
+
+      - name: Upload Construct Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SKULDMARK_Construct_${{ github.run_number }}_${{ github.sha }}
+          path: SKULDMARK_CONSTRUCT.txt
+          if-no-files-found: error
