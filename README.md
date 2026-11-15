@@ -43,6 +43,21 @@ SYMBOL 7 / CIK 10. This README just hadn't been brought back in sync with that.)
 padding is indistinguishable from a genuine trailing `X`) — noted in the
 package doc, not solved, since the padding character had to be something.
 
+## Unlisted companies (2026-11-15)
+
+A company with no listing yet (a private company that has filed with the SEC, a company with an IPO on file) is identified
+by its CIK under ISO 10383's own "no market (e.g. unlisted)" MIC, `XXXX`, with no symbol:
+
+```go
+pre, _ := skuldmark.EncodeUnlisted(1234567)          // "EINXXXXXXXXXXX0001234567" + check (example CIK)
+skuldmark.IsUnlisted(pre)                             // true
+post, _ := skuldmark.Encode(skuldmark.Instrument{MIC: "XNAS", Symbol: "EXMP", CIK: 1234567})
+same, _ := skuldmark.SameIssuer(pre, post)            // true: the same company before and after its IPO
+```
+
+A company with no CIK cannot be identified (CIK 0 is refused): the SEC assigns one with the company's first filing (a
+Form D, or the S-1 for an IPO). PRRJECT_FATBABY's `internal/listing` follows the transition itself.
+
 ## Usage
 
 ```go

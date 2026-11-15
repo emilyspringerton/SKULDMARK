@@ -87,3 +87,44 @@ func TestValidateRejectsWrongLength(t *testing.T) {
 		t.Fatal("Validate should reject a short string")
 	}
 }
+
+// The CIK below is an example, not any real company's.
+func TestUnlistedToListed(t *testing.T) {
+	pre, err := EncodeUnlisted(1234567)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pre) != Length || pre != "EINXXXXXXXXXXX0001234567"+string(checksum("EINXXXXXXXXXXX0001234567")) {
+		t.Fatalf("unlisted id = %q", pre)
+	}
+	if err := Validate(pre); err != nil || !IsUnlisted(pre) {
+		t.Fatalf("unlisted id must validate and read as unlisted: %v", err)
+	}
+	inst, err := Decode(pre)
+	if err != nil || inst.MIC != UnlistedMIC || inst.Symbol != "" || inst.CIK != 1234567 {
+		t.Fatalf("decode unlisted: %+v %v", inst, err)
+	}
+	post, err := Encode(Instrument{MIC: "XNAS", Symbol: "EXMP", CIK: 1234567})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if IsUnlisted(post) {
+		t.Fatal("a listed id is not unlisted")
+	}
+	if same, err := SameIssuer(pre, post); err != nil || !same {
+		t.Fatalf("the pre-IPO and listed ids name one issuer: %v %v", same, err)
+	}
+	other, _ := Encode(Instrument{MIC: "XNAS", Symbol: "EXMP", CIK: 7654321})
+	if same, _ := SameIssuer(pre, other); same {
+		t.Fatal("a different CIK is a different issuer")
+	}
+	if _, err := SameIssuer(pre, "EINXNASAAPLXXX0000320193Z"); err == nil {
+		t.Fatal("SameIssuer must refuse an invalid identifier")
+	}
+	if _, err := EncodeUnlisted(0); err == nil {
+		t.Fatal("CIK 0 must be refused")
+	}
+	if _, err := EncodeUnlisted(12345678901); err == nil {
+		t.Fatal("an 11-digit CIK must be refused")
+	}
+}

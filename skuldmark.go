@@ -5,20 +5,20 @@
 //
 // Layout (25 bytes, all fields fixed-width, no separators):
 //
-//	EIN  <MIC 4>  <SYMBOL 7>  <CIK 10>  <CHECK 1>
-//	 3  +   4    +    7      +   10    +   1     = 25
+//		EIN  <MIC 4>  <SYMBOL 7>  <CIK 10>  <CHECK 1>
+//		 3  +   4    +    7      +   10    +   1     = 25
 //
-//   - "EIN"    literal prefix (EINHORN_INDUSTRIAL).
-//   - MIC      4-char ISO 10383 Market Identifier Code (e.g. "XNAS", "XNYS").
-//   - SYMBOL   ticker symbol, uppercased, right-padded with 'X' to 7 chars.
-//     '.'/'-' class-share separators are stripped (not valid in this field).
-//     7 chars comfortably covers every real listed US ticker, even the
-//     longest OTC/warrant-suffixed symbols.
-//   - CIK      SEC Central Index Key, zero-padded to 10 digits — the SEC's
-//     own formally specified maximum width (see EDGAR's CIK FAQ), not just
-//     what's issued today (no CIK issued as of this writing exceeds 7
-//     digits, but this format doesn't gamble on that staying true).
-//   - CHECK    1 checksum char over the preceding 24, base36.
+//	  - "EIN"    literal prefix (EINHORN_INDUSTRIAL).
+//	  - MIC      4-char ISO 10383 Market Identifier Code (e.g. "XNAS", "XNYS").
+//	  - SYMBOL   ticker symbol, uppercased, right-padded with 'X' to 7 chars.
+//	    '.'/'-' class-share separators are stripped (not valid in this field).
+//	    7 chars comfortably covers every real listed US ticker, even the
+//	    longest OTC/warrant-suffixed symbols.
+//	  - CIK      SEC Central Index Key, zero-padded to 10 digits — the SEC's
+//	    own formally specified maximum width (see EDGAR's CIK FAQ), not just
+//	    what's issued today (no CIK issued as of this writing exceeds 7
+//	    digits, but this format doesn't gamble on that staying true).
+//	  - CHECK    1 checksum char over the preceding 24, base36.
 //
 // Format version: this is v1 of the layout (SYMBOL 7 / CIK 10). The
 // initial 2026-08-06 release (SYMBOL 10 / CIK 7, "v0" — never tagged, no
@@ -92,6 +92,47 @@ func Encode(i Instrument) (string, error) {
 	return body + string(checksum(body)), nil
 }
 
+// UnlistedMIC is ISO 10383's own code for "no market (e.g. unlisted)". A company with no exchange listing -- a private
+// company that has filed with the SEC (a Form D raise, an S-1 for an IPO), an issuer between listings -- is identified
+// by its CIK under this MIC, with no symbol.
+const UnlistedMIC = "XXXX"
+
+// EncodeUnlisted gives an unlisted company its identifier from its SEC CIK alone:
+// "EIN" + "XXXX" + "XXXXXXX" (no symbol) + the 10-digit CIK + check. When the company lists, Encode with its real MIC
+// and ticker gives the listed identifier; SameIssuer links the two (founder, 2026-11-15: "ensure we have primitives for
+// tracking unlisted tickers especially as they transition unlisted to listed"). A company the SEC has not given a CIK
+// yet cannot be identified: CIK 0 is an error, never a placeholder.
+func EncodeUnlisted(cik uint64) (string, error) {
+	if cik == 0 {
+		return "", fmt.Errorf("skuldmark: an unlisted company is identified by its SEC CIK, and 0 is not one")
+	}
+	c := fmt.Sprintf("%d", cik)
+	if len(c) > cikLen {
+		return "", fmt.Errorf("skuldmark: CIK %d does not fit in %d digits (see package doc)", cik, cikLen)
+	}
+	body := prefix + UnlistedMIC + strings.Repeat("X", symbolLen) + strings.Repeat("0", cikLen-len(c)) + c
+	return body + string(checksum(body)), nil
+}
+
+// IsUnlisted reports whether id is a valid identifier for an unlisted company (MIC XXXX).
+func IsUnlisted(id string) bool {
+	return Validate(id) == nil && id[prefixLen:prefixLen+micLen] == UnlistedMIC
+}
+
+// SameIssuer reports whether two valid identifiers name the same SEC issuer (the same CIK) -- e.g. a company's
+// unlisted identifier from before its IPO and its listed one after, or one company's two share classes.
+func SameIssuer(a, b string) (bool, error) {
+	if err := Validate(a); err != nil {
+		return false, err
+	}
+	if err := Validate(b); err != nil {
+		return false, err
+	}
+	at := a[prefixLen+micLen+symbolLen : prefixLen+micLen+symbolLen+cikLen]
+	bt := b[prefixLen+micLen+symbolLen : prefixLen+micLen+symbolLen+cikLen]
+	return at == bt, nil
+}
+
 // Decode parses a SKULDMARK-25 identifier back into its fields, verifying the
 // checksum. It does not re-derive the original unpadded symbol length — the
 // padding character 'X' is stripped from the right, which is lossy if the
@@ -138,7 +179,6 @@ func checksum(body string) byte {
 	}
 	return checkAlphabet[sum%len(checkAlphabet)]
 }
-
 
 func normalizeSymbol(s string) string {
 	s = strings.ToUpper(strings.TrimSpace(s))
